@@ -1,0 +1,53 @@
+import re
+
+error_logs = []
+
+# ---------------------------
+# 读取日志并提取每条 ERROR（包含多行堆栈）
+# ---------------------------
+with open('wechat-bot-2025-07-13.log', 'r', encoding='utf-8', errors='ignore') as file:
+    current_error = []
+    for line in file:
+        if re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', line):
+            # 新的一条日志开始
+            if current_error:
+                error_logs.append(current_error)
+                current_error = []
+            if "ERROR" in line:
+                current_error.append(line)
+        else:
+            if current_error:
+                current_error.append(line)
+    if current_error:
+        error_logs.append(current_error)
+
+# ---------------------------
+# 去重：根据 ERROR 第一行和 SQL 异常信息
+# ---------------------------
+unique_errors = {}
+for block in error_logs:
+    # ERROR 第一行
+    first_line = block[0].strip()
+    first_line_core = first_line.split(" - ", 1)[-1]
+#2025-07-13 16:34:26.001 [http-nio-8080-exec-2] ERROR o.a.c.c.C.[.[.[.[dispatcherServlet] - Servlet.service() for servlet [dispatcherServlet]
+    # in context with path [] threw exception [Request processing failed: java.lang.IllegalStateException: getInputStream() has already been called for this request] with root cause
+    # 提取 SQL 错误行（如果有），拼接作为去重 key
+    sql_lines = []
+    for line in block:
+        if "### Error" in line or "### Cause" in line or "Duplicate entry" in line:
+            sql_lines.append(line.strip())
+
+    # 去重 key = 第一行 + 关键 SQL 行
+    core_key = first_line_core + "\n" + "\n".join(sql_lines)
+
+    if core_key not in unique_errors:
+        # 保留完整 ERROR 日志
+        unique_errors[core_key] = "".join(block)
+
+# ---------------------------
+# 打印去重后的 ERROR
+# ---------------------------
+for i, error in enumerate(unique_errors.values(), 1):
+    print(f"--- UNIQUE ERROR {i} ---")
+    print(error)
+    print("\n" + "="*50 + "\n")
